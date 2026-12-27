@@ -44,6 +44,10 @@ def create_message(
     community_user: CommunityUser | None = None,
 ) -> dict:
     """创建留言（GitHub 或站内账号登录）"""
+    # 兼容旧路由：如果传入的 github_user 实际是社区账号，应只写社区外键
+    if isinstance(github_user, CommunityUser):
+        community_user = community_user or github_user
+        github_user = None
     if not github_user and not community_user:
         raise HTTPException(401, "请先登录后留言")
 
