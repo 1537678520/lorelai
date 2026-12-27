@@ -24,6 +24,7 @@ class ChatterComment(SQLModel, table=True):
     chatter_id: int = Field(foreign_key="chatter.id", index=True)
     parent_id: Optional[int] = Field(default=None, foreign_key="chatter_comment.id")
     github_user_id: Optional[int] = Field(default=None, foreign_key="github_user.id")
+    community_user_id: Optional[int] = Field(default=None, foreign_key="community_user.id")
     content: str
     ip: str = Field(default="", max_length=45)
     likes: int = Field(default=0)
