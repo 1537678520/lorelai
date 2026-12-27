@@ -30,4 +30,10 @@ def decode_token(token: str) -> dict:
 
 
 def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(security)) -> dict:
-    return decode_token(credentials.credentials)
+    payload = decode_token(credentials.credentials)
+    # 社区普通账号只能评论/留言，不能调用任何站长管理接口
+    if payload.get("type") == "community":
+        raise HTTPException(status_code=403, detail="普通注册账号没有管理权限")
+    if payload.get("admin") is not True:
+        raise HTTPException(status_code=403, detail="需要管理员权限")
+    return payload
