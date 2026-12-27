@@ -35,6 +35,7 @@ def create_message(
 ):
     gh_user = get_github_user_optional(request, session)
     community_user = get_community_user_optional(request, session)
+    community_user = None if gh_user else community_user
     user = gh_user or community_user
     ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
     if not ip:
