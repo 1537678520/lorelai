@@ -4,17 +4,17 @@
 
 ### 症状
 
-部署到宝塔面板后，浏览器访问 `https://boke.hiromu.top` 出现大量混合内容错误：
+部署到宝塔面板后，浏览器访问 `https://lorelai.cn` 出现大量混合内容错误：
 
 ```
-Mixed Content: The page at 'https://boke.hiromu.top/' was loaded over HTTPS,
-but requested an insecure resource 'http://boke.hiromu.top:8000/api/posts/count?status=published'.
+Mixed Content: The page at 'https://lorelai.cn/' was loaded over HTTPS,
+but requested an insecure resource 'http://lorelai.cn:8000/api/posts/count?status=published'.
 This request has been blocked; the content must be served over HTTPS.
 ```
 
 关键现象：
-- 编译产物里**完全没有** `http://boke.hiromu.top:8000` 或 `localhost:8000`
-- `curl https://boke.hiromu.top/api/health` 返回 `{"status":"ok"}`，Nginx 反代正常
+- 编译产物里**完全没有** `http://lorelai.cn:8000` 或 `localhost:8000`
+- `curl https://lorelai.cn/api/health` 返回 `{"status":"ok"}`，Nginx 反代正常
 - 浏览器控制台 `fetch('/api/albums')` 能成功返回数据
 - 清除浏览器缓存、无痕模式、换浏览器都不行
 - 只有首页出问题，其他页面刷新后正常
@@ -117,7 +117,7 @@ apiBaseUrl: "",  // 硬编码空字符串，不用环境变量
 
 ## 服务器环境
 
-- **服务器**：阿里云 8.138.17.253，1.8GB 内存
+- **服务器**：阿里云 <your-server-ip>，1.8GB 内存
 - **面板**：宝塔面板
 - **前端**：Next.js 16，端口 3000
 - **后端**：FastAPI，端口 8000
@@ -129,4 +129,4 @@ apiBaseUrl: "",  // 硬编码空字符串，不用环境变量
 1. **Nginx 必须禁用缓存**，否则部署后会返回旧 HTML
 2. **服务器内存紧张**（1.8GB），Next.js 进程占 500MB+，可加 `NODE_OPTIONS=--max-old-space-size=512` 限制内存
 3. **宝塔面板的 Node 项目管理器**可能有自己的缓存机制，重启项目后确认进程 PID 更新
-4. 部署后用 `curl -s https://boke.hiromu.top/ | grep buildId` 确认返回的是最新构建
+4. 部署后用 `curl -s https://lorelai.cn/ | grep buildId` 确认返回的是最新构建
