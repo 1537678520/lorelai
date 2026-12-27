@@ -13,18 +13,19 @@ from app.models.github_user import GitHubUser
 router = APIRouter(prefix="/api/auth/github", tags=["GitHub 登录"])
 
 # 前端地址（登录成功后跳转）
-FRONTEND_ORIGIN = os.environ.get("FRONTEND_ORIGIN", "https://boke.hiromu.top")
+FRONTEND_ORIGIN = os.environ.get("FRONTEND_ORIGIN", "https://lorelai.cn")
 
 
 @router.get("/login")
 def github_login():
     """跳转到 GitHub 授权页"""
     if not GITHUB_CLIENT_ID:
-        raise HTTPException(500, "未配置 GITHUB_CLIENT_ID")
+        raise HTTPException(503, "GitHub 登录暂未配置：请在服务器 backend/.env 中填写 GITHUB_CLIENT_ID 和 GITHUB_CLIENT_SECRET")
     url = (
         f"https://github.com/login/oauth/authorize"
         f"?client_id={GITHUB_CLIENT_ID}"
         f"&scope=read:user"
+        f"&redirect_uri=https://lorelai.cn/api/auth/github/callback"
     )
     return RedirectResponse(url)
 
