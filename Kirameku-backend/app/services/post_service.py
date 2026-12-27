@@ -53,6 +53,18 @@ def _update_category_count(session: Session, category_id: int | None):
         session.add(cat)
 
 
+def _safe_int(value, default: int = 0) -> int:
+    try:
+        return int(value) if value is not None else default
+    except (TypeError, ValueError):
+        return default
+
+
+def _clean_post_content(value: str | None) -> str:
+    content = clean_rich(str(value or ""))
+    return content[:5_000_000]
+
+
 def _post_to_dict(post: Post, session: Session) -> dict:
     """将 Post 对象转为带 category 和 tags 的字典。"""
     cat_name = ""
@@ -142,13 +154,14 @@ def get_post_by_id(session: Session, post_id: int) -> dict:
 def create_post(session: Session, data: PostCreate) -> dict:
     tag_names = data.tags
     post_data = data.model_dump(exclude={"tags"})
+    post_data["word_count"] = _safe_int(post_data.get("word_count"), 0)
+    post_data["reading_time"] = _safe_int(post_data.get("reading_time"), 0)
     # 标题去标签，正文走白名单净化（防存储型 XSS）
     if "title" in post_data and post_data["title"]:
         post_data["title"] = strip_dangerous(str(post_data["title"]))
-    if "excerpt" in post_data and post_data["excerpt"]:
-        post_data["excerpt"] = strip_dangerous(str(post_data["excerpt"]))
-    if "content" in post_data and post_data["content"]:
-        post_data["content"] = clean_rich(str(post_data["content"]))
+    if "description" in post_data and post_data["description"]:
+        post_data["description"] = strip_dangerous(str(post_data["description"]))
+    post_data["content"] = _clean_post_content(post_data.get("content", ""))
     post = Post(**post_data)
 
     # 自动计算字数和阅读时间（仅当未手动指定时）
@@ -156,7 +169,7 @@ def create_post(session: Session, data: PostCreate) -> dict:
         if not post.word_count:
             post.word_count = len(post.content)
         if not post.reading_time:
-            post.reading_time = max(1, post.word_count // 300)
+            post.reading_time = max(1, _safe_int(post.word_count) // 300)
 
     if post.status == "published" and not post.published_at:
         post.published_at = datetime.now()
@@ -181,22 +194,25 @@ def update_post(session: Session, post_id: int, data: PostUpdate) -> dict:
 
     tag_names = data.tags
     update_data = data.model_dump(exclude_unset=True, exclude={"tags"})
+    for key in ("word_count", "reading_time"):
+        if key in update_data:
+            update_data[key] = _safe_int(update_data[key], 0)
     if update_data.get("title"):
         update_data["title"] = strip_dangerous(str(update_data["title"]))
-    if update_data.get("excerpt"):
-        update_data["excerpt"] = strip_dangerous(str(update_data["excerpt"]))
-    if update_data.get("content"):
-        update_data["content"] = clean_rich(str(update_data["content"]))
+    if update_data.get("description"):
+        update_data["description"] = strip_dangerous(str(update_data["description"]))
+    if "content" in update_data:
+        update_data["content"] = _clean_post_content(update_data.get("content"))
 
     old_category = post.category_id
     for k, v in update_data.items():
         setattr(post, k, v)
 
     if post.content:
-        if "word_count" not in update_data:
+        if "word_count" not in update_data or post.word_count is None:
             post.word_count = len(post.content)
-        if "reading_time" not in update_data:
-            post.reading_time = max(1, post.word_count // 300)
+        if "reading_time" not in update_data or post.reading_time is None:
+            post.reading_time = max(1, _safe_int(post.word_count) // 300)
 
     if post.status == "published" and not post.published_at:
         post.published_at = datetime.now()
