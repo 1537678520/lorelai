@@ -25,6 +25,6 @@ cover: "/images/2.webp"
 ## 联系我
 
 - **GitHub：** [github.com/Xinghongia](https://github.com/Xinghongia)
-- **Email：** [3376219386@qq.com](mailto:3376219386@qq.com)
+- **Email：** [lorelai_7678@foxmail.com](mailto:lorelai_7678@foxmail.com)
 
 > Stay hungry, stay foolish. —— 求知若饥，虚心若愚。
