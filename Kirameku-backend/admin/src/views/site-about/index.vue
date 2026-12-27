@@ -19,9 +19,9 @@ const form = reactive({
   body: ""
 });
 
-const DEFAULT_BODY = `## 你好，我是 Starhiro
+const DEFAULT_BODY = `## 你好，我是 Lorelai
 
-一位在读软件工程的大二学生，喜欢折腾技术，偶尔写写博客记录生活。`;
+欢迎来到 Lorelai 的小站。这里记录技术、生活和平时折腾的各种东西。`;
 
 async function load() {
   loading.value = true;
