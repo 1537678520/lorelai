@@ -11,6 +11,7 @@ import {
   type CommentItem,
 } from "@/app/api/comments";
 import type { GitHubUser } from "@/app/api/types";
+import { loginCommunity, registerCommunity, getCommunityMe } from "@/app/api/community_auth";
 
 function GithubIcon({ className }: { className?: string }) {
   return (
@@ -66,6 +67,12 @@ export default function PostComments({ postId }: { postId: number }) {
     }
     return null;
   });
+  const [authMode, setAuthMode] = useState<"login" | "register">("login");
+  const [authUsername, setAuthUsername] = useState("");
+  const [authPassword, setAuthPassword] = useState("");
+  const [authNickname, setAuthNickname] = useState("");
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState("");
   const [inputValue, setInputValue] = useState("");
   const [replyTo, setReplyTo] = useState<CommentItem | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -79,20 +86,48 @@ export default function PostComments({ postId }: { postId: number }) {
 
   useEffect(() => {
     const savedToken = localStorage.getItem("github_token");
-    if (savedToken && !user) {
-      import("@/app/api/messages").then(({ getGithubUser }) => {
-        getGithubUser(savedToken)
-          .then((u) => {
-            setUser(u as unknown as GitHubUser);
-            localStorage.setItem("github_user", JSON.stringify(u));
-          })
-          .catch(() => {
+    if (!savedToken || user) return;
+    import("@/app/api/messages").then(({ getGithubUser }) => {
+      getGithubUser(savedToken)
+        .then((u) => {
+          setUser(u as unknown as GitHubUser);
+          localStorage.setItem("github_user", JSON.stringify(u));
+        })
+        .catch(async () => {
+          try {
+            const res = await getCommunityMe(savedToken);
+            setUser(res.data as unknown as GitHubUser);
+            localStorage.setItem("github_user", JSON.stringify(res.data));
+          } catch {
             localStorage.removeItem("github_token");
             localStorage.removeItem("github_user");
-          });
-      });
+          }
+        });
+    });
+  }, [user]);
+
+  async function handleCommunityAuth() {
+    if (!authUsername.trim() || !authPassword) {
+      setAuthError("请输入用户名和密码");
+      return;
     }
-  }, []);
+    setAuthLoading(true);
+    setAuthError("");
+    try {
+      const res = authMode === "login"
+        ? await loginCommunity({ username: authUsername.trim(), password: authPassword })
+        : await registerCommunity({ username: authUsername.trim(), password: authPassword, nickname: authNickname.trim() || undefined });
+      localStorage.setItem("github_token", res.data.token);
+      localStorage.setItem("github_user", JSON.stringify(res.data.user));
+      setUser(res.data.user as unknown as GitHubUser);
+      setAuthPassword("");
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : "操作失败";
+      setAuthError(msg.replace(/^API Error: \d+$/, authMode === "login" ? "用户名或密码错误" : "注册失败，用户名可能已存在"));
+    } finally {
+      setAuthLoading(false);
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -110,8 +145,16 @@ export default function PostComments({ postId }: { postId: number }) {
     return () => { active = false; };
   }, [postId]);
 
-  function handleLogin() {
+  async function handleLogin() {
     sessionStorage.setItem("github_redirect", window.location.pathname);
+    try {
+      const res = await fetch("/api/auth/github/login", { redirect: "manual" });
+      if (res.status === 503) {
+        const data = await res.json().catch(() => ({}));
+        alert(data.detail || "GitHub 登录暂未配置，请使用站内账号注册或登录");
+        return;
+      }
+    } catch {}
     window.location.href = "/api/auth/github/login";
   }
 
@@ -145,6 +188,7 @@ export default function PostComments({ postId }: { postId: number }) {
       }
       setInputValue("");
       setReplyTo(null);
+      alert("评论已提交，站长审核通过后展示");
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : "发送失败";
       alert(msg);
@@ -256,23 +300,77 @@ export default function PostComments({ postId }: { postId: number }) {
             </button>
           </div>
         ) : (
-          <button
-            type="button"
-            onClick={handleLogin}
-            className="flex items-center gap-2 md:gap-3 px-3 py-2 md:px-5 md:py-3 rounded-2xl bg-white/50 dark:bg-slate-800/60 backdrop-blur-xl border border-white/30 dark:border-white/10 hover:border-slate-300 dark:hover:border-slate-600 transition-all group w-full"
-          >
-            <div className="w-8 h-8 md:w-9 md:h-9 rounded-full bg-slate-900 dark:bg-white flex items-center justify-center">
-              <GithubIcon className="w-4 h-4 md:w-5 md:h-5 text-white dark:text-slate-900" />
-            </div>
-            <div className="text-left">
-              <div className="text-xs md:text-sm font-semibold text-slate-800 dark:text-slate-200 group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors">
-                登录 GitHub
+          <div className="space-y-3">
+            <button
+              type="button"
+              onClick={handleLogin}
+              className="flex items-center gap-2 md:gap-3 px-3 py-2 md:px-5 md:py-3 rounded-2xl bg-white/50 dark:bg-slate-800/60 backdrop-blur-xl border border-white/30 dark:border-white/10 hover:border-slate-300 dark:hover:border-slate-600 transition-all group w-full"
+            >
+              <div className="w-8 h-8 md:w-9 md:h-9 rounded-full bg-slate-900 dark:bg-white flex items-center justify-center">
+                <GithubIcon className="w-4 h-4 md:w-5 md:h-5 text-white dark:text-slate-900" />
               </div>
-              <div className="text-[10px] md:text-xs text-slate-500 dark:text-slate-400">
-                登录后即可评论和回复
+              <div className="text-left">
+                <div className="text-xs md:text-sm font-semibold text-slate-800 dark:text-slate-200 group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors">
+                  登录 GitHub
+                </div>
+                <div className="text-[10px] md:text-xs text-slate-500 dark:text-slate-400">
+                  用 GitHub 账号评论
+                </div>
+              </div>
+            </button>
+
+            <div className="rounded-2xl bg-white/50 dark:bg-slate-800/60 backdrop-blur-xl border border-white/30 dark:border-white/10 p-3 md:p-4">
+              <div className="flex items-center gap-3 mb-3 text-xs md:text-sm">
+                <button
+                  type="button"
+                  onClick={() => { setAuthMode("login"); setAuthError(""); }}
+                  className={`font-semibold ${authMode === "login" ? "text-sky-600 dark:text-sky-400" : "text-slate-500"}`}
+                >
+                  站内登录
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setAuthMode("register"); setAuthError(""); }}
+                  className={`font-semibold ${authMode === "register" ? "text-sky-600 dark:text-sky-400" : "text-slate-500"}`}
+                >
+                  注册账号
+                </button>
+              </div>
+              <div className="space-y-2">
+                <input
+                  value={authUsername}
+                  onChange={(e) => setAuthUsername(e.target.value)}
+                  placeholder="用户名"
+                  className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white/70 dark:bg-slate-900/40 px-3 py-2 text-xs md:text-sm outline-none"
+                />
+                {authMode === "register" && (
+                  <input
+                    value={authNickname}
+                    onChange={(e) => setAuthNickname(e.target.value)}
+                    placeholder="昵称（可选）"
+                    className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white/70 dark:bg-slate-900/40 px-3 py-2 text-xs md:text-sm outline-none"
+                  />
+                )}
+                <input
+                  type="password"
+                  value={authPassword}
+                  onChange={(e) => setAuthPassword(e.target.value)}
+                  placeholder="密码（至少 6 位）"
+                  className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white/70 dark:bg-slate-900/40 px-3 py-2 text-xs md:text-sm outline-none"
+                  onKeyDown={(e) => { if (e.key === "Enter") handleCommunityAuth(); }}
+                />
+                {authError && <p className="text-[11px] text-red-500">{authError}</p>}
+                <button
+                  type="button"
+                  onClick={handleCommunityAuth}
+                  disabled={authLoading}
+                  className="w-full rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs md:text-sm font-medium px-3 py-2 disabled:opacity-50"
+                >
+                  {authLoading ? "处理中..." : authMode === "login" ? "站内登录" : "注册并登录"}
+                </button>
               </div>
             </div>
-          </button>
+          </div>
         )}
       </motion.div>
 
@@ -325,7 +423,7 @@ export default function PostComments({ postId }: { postId: number }) {
                   ? replyTo
                     ? "写下你的回复..."
                     : "说点什么吧..."
-                  : "登录后即可评论..."
+                  : "请先登录或注册账号..."
               }
               disabled={!user}
               rows={3}
