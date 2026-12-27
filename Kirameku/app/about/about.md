@@ -2,9 +2,9 @@
 cover: "/images/2.webp"
 ---
 
-## 你好，我是 Starhiro
+## 你好，我是 Lorelai
 
-一位在读软件工程的大二学生，喜欢折腾技术，偶尔写写博客记录生活。
+欢迎来到 Lorelai 的小站。这里记录技术、生活和平时折腾的各种东西。
 
 ## 关于这个博客
 
@@ -24,7 +24,7 @@ cover: "/images/2.webp"
 
 ## 联系我
 
-- **GitHub：** [github.com/Xinghongia](https://github.com/Xinghongia)
+- **GitHub：** [github.com/1537678520](https://github.com/1537678520)
 - **Email：** [lorelai_7678@foxmail.com](mailto:lorelai_7678@foxmail.com)
 
 > Stay hungry, stay foolish. —— 求知若饥，虚心若愚。
