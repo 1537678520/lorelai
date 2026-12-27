@@ -6,6 +6,7 @@ from app.schemas import MessageCreate, MessageOut, MessageAdminUpdate
 from app.services import message_service
 from app.deps import get_current_user
 from app.api.github_auth import _get_github_user, get_github_user_optional
+from app.api.community_auth import get_community_user_optional
 
 router = APIRouter(prefix="/api/messages", tags=["留言板"])
 
@@ -32,13 +33,15 @@ def create_message(
     request: Request,
     session: Session = Depends(get_session),
 ):
-    user = get_github_user_optional(request, session)
+    gh_user = get_github_user_optional(request, session)
+    community_user = get_community_user_optional(request, session)
+    user = gh_user or community_user
     ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
     if not ip:
         ip = request.headers.get("x-real-ip", "")
     if not ip:
         ip = request.client.host if request.client else ""
-    return message_service.create_message(session, data, user, ip)
+    return message_service.create_message(session, data, user, ip, community_user=community_user)
 
 
 @router.post("/{msg_id}/like")
