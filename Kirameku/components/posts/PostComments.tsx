@@ -73,6 +73,8 @@ export default function PostComments({ postId }: { postId: number }) {
   const [authNickname, setAuthNickname] = useState("");
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState("");
+  const [avatarUploading, setAvatarUploading] = useState(false);
+  const avatarInputRef = useRef<HTMLInputElement>(null);
   const [inputValue, setInputValue] = useState("");
   const [replyTo, setReplyTo] = useState<CommentItem | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -156,6 +158,36 @@ export default function PostComments({ postId }: { postId: number }) {
       }
     } catch {}
     window.location.href = "/api/auth/github/login";
+  }
+
+  async function handleAvatarUpload(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || !user) return;
+    if (!file.type.startsWith("image/")) { alert("请选择图片文件"); return; }
+    setAvatarUploading(true);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const token = localStorage.getItem("github_token") || "";
+      const uploadRes = await fetch("/api/auth/community/avatar", {
+        method: "POST", body: form, headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!uploadRes.ok) throw new Error("头像上传失败");
+      const uploaded = await uploadRes.json();
+      const updateRes = await fetch("/api/auth/community/me", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ avatar: uploaded.url }),
+      });
+      if (!updateRes.ok) throw new Error("头像保存失败");
+      const updated = await updateRes.json();
+      localStorage.setItem("github_user", JSON.stringify(updated.data));
+      setUser(updated.data as unknown as GitHubUser);
+      alert("头像已更新");
+    } catch (e: unknown) {
+      alert(e instanceof Error ? e.message : "头像更新失败");
+    } finally { setAvatarUploading(false); }
   }
 
   function handleLogout() {
@@ -290,6 +322,21 @@ export default function PostComments({ postId }: { postId: number }) {
                 </p>
               )}
             </div>
+            <input
+              ref={avatarInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={handleAvatarUpload}
+            />
+            <button
+              type="button"
+              onClick={() => avatarInputRef.current?.click()}
+              disabled={avatarUploading}
+              className="text-[10px] md:text-xs text-sky-600 hover:text-sky-500 disabled:opacity-50"
+            >
+              {avatarUploading ? "上传中..." : "修改头像"}
+            </button>
             <button
               type="button"
               onClick={handleLogout}
