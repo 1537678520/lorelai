@@ -7,7 +7,8 @@ class GitHubUser(SQLModel, table=True):
     __tablename__ = "github_user"
 
     id: Optional[int] = Field(default=None, primary_key=True)
-    github_id: int = Field(unique=True, index=True)
+    github_id: Optional[int] = Field(default=None, unique=True, index=True)
+    provider: str = Field(default="github", max_length=20)
     login: str = Field(max_length=100)
     avatar: str = Field(default="", max_length=500)
     bio: str = Field(default="", max_length=500)
