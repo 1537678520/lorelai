@@ -218,6 +218,10 @@ async function handleUpload(uploadFile: any) {
   if (!file) return;
   uploading.value = true;
   try {
+    if (form.value.images.length >= 9) {
+      message("最多上传 9 张图片", { type: "warning" });
+      return;
+    }
     const compressed = await compressImage(file);
     const res = await uploadImage(compressed);
     form.value.images.push(res.url);
