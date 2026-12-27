@@ -144,6 +144,9 @@ def get_github_user_optional(request: Request, session: Session) -> GitHubUser |
     try:
         token = auth[7:]
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        # GitHub 可选登录只接受 GitHub token；社区账号由 community_auth 处理
+        if payload.get("type") == "community":
+            return None
         user_id = int(payload["sub"])
         return session.get(GitHubUser, user_id)
     except Exception:
