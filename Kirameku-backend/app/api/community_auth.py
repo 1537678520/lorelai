@@ -1,5 +1,5 @@
 from datetime import datetime
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, File
 from jose import jwt
 from pydantic import BaseModel, Field
 from sqlmodel import Session, select
@@ -9,6 +9,7 @@ from app.deps import get_session
 from app.models import CommunityUser
 from app.utils.auth import create_token, hash_password, verify_password
 from app.utils.safeguard import clear_fails, guard as auth_guard, record_fail
+from app.api.upload import upload_image as save_upload
 
 router = APIRouter(prefix="/api/auth/community", tags=["站内账号"])
 
@@ -22,6 +23,12 @@ class CommunityRegisterRequest(BaseModel):
 class CommunityLoginRequest(BaseModel):
     username: str = Field(min_length=1, max_length=30)
     password: str = Field(min_length=1, max_length=72)
+
+
+class CommunityProfileUpdate(BaseModel):
+    nickname: str | None = Field(default=None, max_length=30)
+    avatar: str | None = Field(default=None, max_length=500)
+    bio: str | None = Field(default=None, max_length=500)
 
 
 def community_token(user: CommunityUser) -> str:
@@ -107,6 +114,47 @@ def login(data: CommunityLoginRequest, request: Request, session: Session = Depe
     return {"code": 0, "message": "登录成功", "data": {"token": community_token(user), "user": _user_out(user)}}
 
 
+@router.post("/avatar")
+async def upload_avatar(
+    file: UploadFile = File(...),
+    request: Request = None,
+    session: Session = Depends(get_session),
+):
+    """社区账号上传头像：只允许已登录普通账号，保存后同步更新资料。"""
+    user = _get_user(request, session)
+    if file.content_type not in {"image/jpeg", "image/png", "image/webp", "image/gif"}:
+        raise HTTPException(400, "头像仅支持 JPEG/PNG/WebP/GIF")
+    result = await save_upload(file, {"sub": user.username})
+    user.avatar = result["url"]
+    session.add(user)
+    session.commit()
+    session.refresh(user)
+    return {"code": 0, "message": "头像已更新", "data": _user_out(user)}
+
+
 @router.get("/me")
 def me(request: Request, session: Session = Depends(get_session)):
     return {"code": 0, "message": "success", "data": _user_out(_get_user(request, session))}
+
+
+@router.put("/me")
+def update_me(
+    data: CommunityProfileUpdate,
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    user = _get_user(request, session)
+    if data.nickname is not None:
+        user.nickname = data.nickname.strip()[:30] or user.username
+    if data.avatar is not None:
+        avatar = data.avatar.strip()
+        # 只允许站内相对地址、http/https，以及默认空头像
+        if avatar and not (avatar.startswith('/') or avatar.startswith('https://') or avatar.startswith('http://')):
+            raise HTTPException(400, "头像地址无效")
+        user.avatar = avatar[:500]
+    if data.bio is not None:
+        user.bio = data.bio.strip()[:500]
+    session.add(user)
+    session.commit()
+    session.refresh(user)
+    return {"code": 0, "message": "资料已更新", "data": _user_out(user)}
