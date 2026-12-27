@@ -7,6 +7,7 @@ class GitHubUserOut(BaseModel):
     login: str
     avatar: str
     bio: str
+    provider: str = "github"
 
 
 class CommentCreate(BaseModel):
