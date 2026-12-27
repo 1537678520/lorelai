@@ -101,6 +101,8 @@ async function handleSave() {
     message("标题和 URL 别名必填", { type: "warning" });
     return;
   }
+  form.value.reading_time = Number(form.value.reading_time) || 0;
+  form.value.word_count = Number(form.value.word_count) || 0;
   saving.value = true;
   try {
     if (postId.value) {
