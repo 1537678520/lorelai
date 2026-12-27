@@ -5,12 +5,22 @@ from fastapi import HTTPException
 
 from app.utils.moderation import Rejected, check as content_check
 from app.utils.sanitize import clean_text
-from app.models import Chatter, ChatterComment, GitHubUser
+from app.models import Chatter, ChatterComment, GitHubUser, CommunityUser
 from app.schemas import ChatterCreate, ChatterUpdate, ChatterCommentCreate
 
 
-def _comment_to_dict(session: Session, c: ChatterComment, include_ip: bool = False, fetch_replies: bool = False) -> dict:
+def _comment_account(session: Session, c: ChatterComment) -> dict | None:
     gh_user = session.get(GitHubUser, c.github_user_id) if c.github_user_id else None
+    if gh_user:
+        return {"id": gh_user.id, "login": gh_user.login, "avatar": gh_user.avatar, "bio": gh_user.bio, "provider": "github"}
+    community = session.get(CommunityUser, c.community_user_id) if c.community_user_id else None
+    if community:
+        return {"id": -community.id, "login": community.nickname or community.username, "avatar": community.avatar or "", "bio": community.bio or "", "provider": "community"}
+    return None
+
+
+def _comment_to_dict(session: Session, c: ChatterComment, include_ip: bool = False, fetch_replies: bool = False) -> dict:
+    account = _comment_account(session, c)
     d = {
         "id": c.id,
         "chatter_id": c.chatter_id,
@@ -19,12 +29,7 @@ def _comment_to_dict(session: Session, c: ChatterComment, include_ip: bool = Fal
         "likes": c.likes,
         "status": c.status,
         "created_at": c.created_at,
-        "github_user": {
-            "id": gh_user.id,
-            "login": gh_user.login,
-            "avatar": gh_user.avatar,
-            "bio": gh_user.bio,
-        } if gh_user else None,
+        "github_user": account,
         "replies": [],
     }
     if include_ip:
@@ -39,6 +44,14 @@ def _comment_to_dict(session: Session, c: ChatterComment, include_ip: bool = Fal
         )
         d["replies"] = [_comment_to_dict(session, r, include_ip=include_ip, fetch_replies=True) for r in replies]
     return d
+
+
+def _clean_images(images) -> list[str]:
+    if not isinstance(images, list):
+        return []
+    cleaned = [str(x).strip() for x in images if isinstance(x, str) and x.strip()]
+    # 防止一次请求塞入过多图片导致接口崩溃
+    return [x for x in cleaned if len(x) <= 5000][:20]
 
 
 def get_chatters(
@@ -89,7 +102,7 @@ def get_chatter_by_id(session: Session, chatter_id: int) -> dict:
 def create_chatter(session: Session, data: ChatterCreate) -> dict:
     c = Chatter(
         content=clean_text(data.content),
-        images=json.dumps(data.images, ensure_ascii=False),
+        images=json.dumps(_clean_images(data.images), ensure_ascii=False),
         mood=data.mood,
         status=data.status,
     )
@@ -107,9 +120,9 @@ def update_chatter(session: Session, chatter_id: int, data: ChatterUpdate) -> di
     if not c:
         raise HTTPException(status_code=404, detail="说说不存在")
     if data.content is not None:
-        c.content = data.content
+        c.content = clean_text(data.content)
     if data.images is not None:
-        c.images = json.dumps(data.images, ensure_ascii=False)
+        c.images = json.dumps(_clean_images(data.images), ensure_ascii=False)
     if data.mood is not None:
         c.mood = data.mood
     if data.status is not None:
@@ -164,9 +177,10 @@ def create_chatter_comment(
     data: ChatterCommentCreate,
     github_user: GitHubUser | None = None,
     ip: str = "",
+    community_user: CommunityUser | None = None,
 ) -> dict:
-    if not github_user:
-        raise HTTPException(401, "请先登录 GitHub")
+    if not github_user and not community_user:
+        raise HTTPException(401, "请先登录后回复")
 
     try:
         content_check(data.content, kind="chatter")
@@ -174,7 +188,8 @@ def create_chatter_comment(
         raise HTTPException(400, f"回复未通过内容检查：{e.reason}")
 
     from app.utils.user_rate import guard as rate_guard
-    rate_guard(session, github_user, "chatter")
+    account = github_user or community_user
+    rate_guard(session, account, "chatter")
 
     if data.parent_id:
         parent = session.get(ChatterComment, data.parent_id)
@@ -188,7 +203,8 @@ def create_chatter_comment(
     comment = ChatterComment(
         chatter_id=data.chatter_id,
         parent_id=data.parent_id,
-        github_user_id=github_user.id,
+        github_user_id=github_user.id if github_user else None,
+        community_user_id=community_user.id if community_user else None,
         content=clean_text(data.content),
         ip=ip,
         status="pending",  # 待审核
