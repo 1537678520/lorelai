@@ -1,5 +1,6 @@
 from app.models.user import User
 from app.models.github_user import GitHubUser
+from app.models.community_user import CommunityUser
 from app.models.post import Post, Category, Tag, PostTag
 from app.models.comment import Comment
 from app.models.message import Message
@@ -14,6 +15,7 @@ from app.models.visitor import Visitor
 __all__ = [
     "User",
     "GitHubUser",
+    "CommunityUser",
     "Post", "Category", "Tag", "PostTag",
     "Comment",
     "Message",
