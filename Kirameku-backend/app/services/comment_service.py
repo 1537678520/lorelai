@@ -1,14 +1,24 @@
 from sqlmodel import Session, select
 from fastapi import HTTPException
 
-from app.models import Comment, GitHubUser
+from app.models import Comment, GitHubUser, CommunityUser
 from app.schemas import CommentCreate
 from app.utils.moderation import Rejected, check as content_check
 from app.utils.sanitize import clean_text
 
 
-def _comment_to_dict(session: Session, c: Comment, include_ip: bool = False, fetch_replies: bool = False) -> dict:
+def _account_out(session: Session, c: Comment) -> dict | None:
     gh_user = session.get(GitHubUser, c.github_user_id) if c.github_user_id else None
+    if gh_user:
+        return {"id": gh_user.id, "login": gh_user.login, "avatar": gh_user.avatar, "bio": gh_user.bio, "provider": "github"}
+    community = session.get(CommunityUser, c.community_user_id) if c.community_user_id else None
+    if community:
+        return {"id": -community.id, "login": community.nickname or community.username, "avatar": community.avatar or "", "bio": community.bio or "", "provider": "community"}
+    return None
+
+
+def _comment_to_dict(session: Session, c: Comment, include_ip: bool = False, fetch_replies: bool = False) -> dict:
+    account = _account_out(session, c)
     d = {
         "id": c.id,
         "post_id": c.post_id,
@@ -17,12 +27,7 @@ def _comment_to_dict(session: Session, c: Comment, include_ip: bool = False, fet
         "likes": c.likes,
         "status": c.status,
         "created_at": c.created_at,
-        "github_user": {
-            "id": gh_user.id,
-            "login": gh_user.login,
-            "avatar": gh_user.avatar,
-            "bio": gh_user.bio,
-        } if gh_user else None,
+        "github_user": account,
         "replies": [],
     }
     if include_ip:
@@ -82,9 +87,10 @@ def create_comment(
     data: CommentCreate,
     github_user: GitHubUser | None = None,
     ip: str = "",
+    community_user: CommunityUser | None = None,
 ) -> dict:
-    if not github_user:
-        raise HTTPException(401, "请先登录 GitHub")
+    if not github_user and not community_user:
+        raise HTTPException(401, "请先登录后评论")
 
     # 广告/诈骗内容直接拒绝入库，不进待审核队列
     try:
@@ -94,7 +100,8 @@ def create_comment(
 
     # 同一账号 10 分钟最多 3 条 / 5 分钟最多 2 条
     from app.utils.user_rate import guard as rate_guard
-    rate_guard(session, github_user, "comment")
+    account = github_user or community_user
+    rate_guard(session, account, "comment")
 
     if data.parent_id:
         parent = session.get(Comment, data.parent_id)
@@ -104,7 +111,8 @@ def create_comment(
     comment = Comment(
         post_id=data.post_id,
         parent_id=data.parent_id,
-        github_user_id=github_user.id,
+        github_user_id=github_user.id if github_user else None,
+        community_user_id=community_user.id if community_user else None,
         content=clean_text(data.content),
         ip=ip,
         status="pending",  # 任何人提交都要站长审核后才公开
