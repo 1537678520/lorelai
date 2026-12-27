@@ -1,5 +1,5 @@
 from datetime import datetime
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 
 class PostCreate(BaseModel):
@@ -15,6 +15,16 @@ class PostCreate(BaseModel):
     reading_time: int = 0
     word_count: int = 0
 
+    @field_validator("reading_time", "word_count", mode="before")
+    @classmethod
+    def coerce_int(cls, v):
+        if v is None or v == "":
+            return 0
+        try:
+            return max(0, int(v))
+        except (TypeError, ValueError):
+            return 0
+
 
 class PostUpdate(BaseModel):
     title: str | None = None
@@ -28,6 +38,16 @@ class PostUpdate(BaseModel):
     is_pinned: bool | None = None
     reading_time: int | None = None
     word_count: int | None = None
+
+    @field_validator("reading_time", "word_count", mode="before")
+    @classmethod
+    def coerce_optional_int(cls, v):
+        if v is None or v == "":
+            return None
+        try:
+            return max(0, int(v))
+        except (TypeError, ValueError):
+            return None
 
 
 class PostOut(BaseModel):
