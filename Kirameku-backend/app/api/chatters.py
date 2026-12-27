@@ -10,6 +10,7 @@ from app.schemas.comment import CommentAdminUpdate
 from app.services import chatter_service
 from app.deps import get_current_user
 from app.api.github_auth import get_github_user_optional
+from app.api.community_auth import get_community_user_optional
 
 router = APIRouter(prefix="/api/chatters", tags=["说说"])
 
@@ -46,13 +47,15 @@ def create_chatter_comment(
     request: Request,
     session: Session = Depends(get_session),
 ):
-    user = get_github_user_optional(request, session)
+    gh_user = get_github_user_optional(request, session)
+    community_user = get_community_user_optional(request, session)
+    user = gh_user or community_user
     ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
     if not ip:
         ip = request.headers.get("x-real-ip", "")
     if not ip:
         ip = request.client.host if request.client else ""
-    return chatter_service.create_chatter_comment(session, data, user, ip)
+    return chatter_service.create_chatter_comment(session, data, user, ip, community_user=community_user)
 
 
 # ---- 管理接口（必须在 /{chatter_id} 之前注册，否则 "admin" 会被当成 chatter_id）----
