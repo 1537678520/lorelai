@@ -1,7 +1,7 @@
 from sqlmodel import Session, select
 from fastapi import HTTPException
 
-from app.models import Message, GitHubUser
+from app.models import Message, GitHubUser, CommunityUser
 from app.schemas import MessageCreate
 from app.utils.moderation import Rejected, check as content_check
 from app.utils.sanitize import clean_text
@@ -41,10 +41,11 @@ def create_message(
     data: MessageCreate,
     github_user: GitHubUser | None = None,
     ip: str = "",
+    community_user: CommunityUser | None = None,
 ) -> dict:
-    """创建留言（需要 GitHub 登录）"""
-    if not github_user:
-        raise HTTPException(401, "请先登录 GitHub")
+    """创建留言（GitHub 或站内账号登录）"""
+    if not github_user and not community_user:
+        raise HTTPException(401, "请先登录后留言")
 
     try:
         content_check(data.content, kind="message")
@@ -52,7 +53,7 @@ def create_message(
         raise HTTPException(400, f"留言未通过内容检查：{e.reason}")
 
     from app.utils.user_rate import guard as rate_guard
-    rate_guard(session, github_user, "message")
+    rate_guard(session, github_user or community_user, "message")
 
     # 如果是回复，检查父留言是否存在
     if data.parent_id:
@@ -61,7 +62,8 @@ def create_message(
             raise HTTPException(404, "被回复的留言不存在")
 
     msg = Message(
-        github_user_id=github_user.id,
+        github_user_id=github_user.id if github_user else None,
+        community_user_id=community_user.id if community_user else None,
         parent_id=data.parent_id,
         content=clean_text(data.content),
         ip=ip,
@@ -106,6 +108,7 @@ def toggle_like(session: Session, msg_id: int, unlike: bool = False) -> dict:
 def _message_to_dict(session: Session, msg: Message) -> dict:
     """将 Message 转为带 github_user 和 replies 的字典"""
     gh_user = session.get(GitHubUser, msg.github_user_id) if msg.github_user_id else None
+    community = session.get(CommunityUser, msg.community_user_id) if getattr(msg, "community_user_id", None) else None
 
     # 获取回复
     replies_q = (
@@ -130,6 +133,13 @@ def _message_to_dict(session: Session, msg: Message) -> dict:
             "login": gh_user.login,
             "avatar": gh_user.avatar,
             "bio": gh_user.bio,
-        } if gh_user else None,
+            "provider": "github",
+        } if gh_user else ({
+            "id": -community.id,
+            "login": community.nickname or community.username,
+            "avatar": community.avatar or "",
+            "bio": community.bio or "",
+            "provider": "community",
+        } if community else None),
         "replies": [_message_to_dict(session, r) for r in replies],
     }
