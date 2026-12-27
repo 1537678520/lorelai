@@ -14,6 +14,7 @@ import {
   likeChatterComment,
   type ChatterItem, type ChatterCommentItem,
 } from "@/app/api";
+import { getCommunityMe, loginCommunity, registerCommunity } from "@/app/api/community_auth";
 import { getGithubUser } from "@/app/api/messages";
 import type { GitHubUser } from "@/app/api/types";
 import { siteConfig } from "@/siteConfig";
@@ -118,15 +119,47 @@ export default function MomentsPage() {
   });
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
-  // 恢复 GitHub 登录状态
+  // 恢复登录状态（GitHub 或站内账号）
   useEffect(() => {
     const savedToken = localStorage.getItem("github_token");
     if (savedToken && !user) {
       getGithubUser(savedToken)
         .then((u) => { setUser(u); localStorage.setItem("github_user", JSON.stringify(u)); })
-        .catch(() => { localStorage.removeItem("github_token"); localStorage.removeItem("github_user"); });
+        .catch(async () => {
+          try {
+            const res = await getCommunityMe(savedToken);
+            setUser(res.data as GitHubUser);
+            localStorage.setItem("github_user", JSON.stringify(res.data));
+          } catch {
+            localStorage.removeItem("github_token");
+            localStorage.removeItem("github_user");
+          }
+        });
     }
   }, []);
+
+  const [authMode, setAuthMode] = useState<"login" | "register">("login");
+  const [authUsername, setAuthUsername] = useState("");
+  const [authPassword, setAuthPassword] = useState("");
+  const [authNickname, setAuthNickname] = useState("");
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState("");
+
+  async function handleCommunityAuth() {
+    if (!authUsername.trim() || !authPassword) { setAuthError("请输入用户名和密码"); return; }
+    setAuthLoading(true); setAuthError("");
+    try {
+      const res = authMode === "login"
+        ? await loginCommunity({ username: authUsername.trim(), password: authPassword })
+        : await registerCommunity({ username: authUsername.trim(), password: authPassword, nickname: authNickname.trim() || undefined });
+      localStorage.setItem("github_token", res.data.token);
+      localStorage.setItem("github_user", JSON.stringify(res.data.user));
+      setUser(res.data.user as GitHubUser);
+      setAuthPassword("");
+    } catch (e: unknown) {
+      setAuthError(e instanceof Error ? e.message.replace(/^API Error: \d+$/, authMode === "login" ? "用户名或密码错误" : "注册失败，用户名可能已存在") : "操作失败");
+    } finally { setAuthLoading(false); }
+  }
 
   // "只看这条" 时加载评论
   useEffect(() => {
@@ -193,7 +226,7 @@ export default function MomentsPage() {
     } catch {}
   }
 
-  function handleLogin() { sessionStorage.setItem("github_redirect", window.location.pathname); window.location.href = "/api/auth/github/login"; }
+  async function handleLogin() { sessionStorage.setItem("github_redirect", window.location.pathname); try { const res = await fetch("/api/auth/github/login", { redirect: "manual" }); if (res.status === 503) { const data = await res.json().catch(() => ({})); alert(data.detail || "GitHub 登录暂未配置，请使用站内账号注册或登录"); return; } } catch {} window.location.href = "/api/auth/github/login"; }
   function handleLogout() { localStorage.removeItem("github_token"); localStorage.removeItem("github_user"); setUser(null); }
   function cancelReply() { setReplyTo(null); setCommentInput(""); }
 
@@ -391,13 +424,28 @@ export default function MomentsPage() {
                                 </button>
                               </div>
                             ) : (
-                              <button type="button" onClick={handleLogin}
-                                className="flex items-center gap-2 mb-3 w-full px-2 py-1.5 rounded-xl bg-white/40 dark:bg-slate-700/30 hover:bg-white/60 dark:hover:bg-slate-700/50 transition-all">
-                                <div className="w-6 h-6 md:w-7 md:h-7 rounded-full bg-slate-900 dark:bg-white flex items-center justify-center">
-                                  <GithubIcon className="w-3.5 h-3.5 md:w-4 md:h-4 text-white dark:text-slate-900" />
+                              <div className="space-y-2 mb-3">
+                                <button type="button" onClick={handleLogin}
+                                  className="flex items-center gap-2 w-full px-2 py-1.5 rounded-xl bg-white/40 dark:bg-slate-700/30 hover:bg-white/60 dark:hover:bg-slate-700/50 transition-all">
+                                  <div className="w-6 h-6 md:w-7 md:h-7 rounded-full bg-slate-900 dark:bg-white flex items-center justify-center">
+                                    <GithubIcon className="w-3.5 h-3.5 md:w-4 md:h-4 text-white dark:text-slate-900" />
+                                  </div>
+                                  <span className="text-xs text-slate-500 dark:text-slate-400">登录 GitHub 参与讨论</span>
+                                </button>
+                                <div className="rounded-xl bg-white/40 dark:bg-slate-700/30 p-2">
+                                  <div className="flex gap-3 mb-2 text-[11px]">
+                                    <button type="button" onClick={() => { setAuthMode("login"); setAuthError(""); }} className={authMode === "login" ? "text-sky-500 font-semibold" : "text-slate-500"}>站内登录</button>
+                                    <button type="button" onClick={() => { setAuthMode("register"); setAuthError(""); }} className={authMode === "register" ? "text-sky-500 font-semibold" : "text-slate-500"}>注册账号</button>
+                                  </div>
+                                  <div className="space-y-1.5">
+                                    <input value={authUsername} onChange={(e) => setAuthUsername(e.target.value)} placeholder="用户名" className="w-full rounded-lg border border-slate-200 dark:border-white/10 bg-white/70 dark:bg-slate-900/40 px-2 py-1 text-[11px] outline-none" />
+                                    {authMode === "register" && <input value={authNickname} onChange={(e) => setAuthNickname(e.target.value)} placeholder="昵称（可选）" className="w-full rounded-lg border border-slate-200 dark:border-white/10 bg-white/70 dark:bg-slate-900/40 px-2 py-1 text-[11px] outline-none" />}
+                                    <input type="password" value={authPassword} onChange={(e) => setAuthPassword(e.target.value)} placeholder="密码（至少 6 位）" className="w-full rounded-lg border border-slate-200 dark:border-white/10 bg-white/70 dark:bg-slate-900/40 px-2 py-1 text-[11px] outline-none" onKeyDown={(e) => { if (e.key === "Enter") handleCommunityAuth(); }} />
+                                    {authError && <p className="text-[10px] text-red-500">{authError}</p>}
+                                    <button type="button" onClick={handleCommunityAuth} disabled={authLoading} className="w-full rounded-lg bg-sky-500 text-white text-[11px] py-1 disabled:opacity-50">{authLoading ? "处理中..." : authMode === "login" ? "站内登录" : "注册并登录"}</button>
+                                  </div>
                                 </div>
-                                <span className="text-xs text-slate-500 dark:text-slate-400">登录 GitHub 参与讨论</span>
-                              </button>
+                              </div>
                             )}
 
                             {/* 输入框 */}
@@ -416,7 +464,7 @@ export default function MomentsPage() {
                               </AnimatePresence>
                               <div className="p-2">
                                 <textarea ref={inputRef} value={commentInput} onChange={(e) => setCommentInput(e.target.value)}
-                                  placeholder={user ? "说点什么..." : "登录后即可评论..."} disabled={!user} rows={2}
+                                  placeholder={user ? "说点什么..." : "请先登录或注册账号..."} disabled={!user} rows={2}
                                   onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) handleSubmitComment(parseInt(moment.id)); }}
                                   className="w-full bg-transparent text-xs text-slate-700 dark:text-slate-200 placeholder:text-slate-400 dark:placeholder:text-slate-500 resize-none outline-none disabled:cursor-not-allowed disabled:opacity-50" />
                                 <div className="flex items-center justify-between mt-1 pt-1 border-t border-slate-200/30 dark:border-white/5">
