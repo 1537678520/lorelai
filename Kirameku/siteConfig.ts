@@ -54,7 +54,7 @@ export const siteConfig = {
     github: "https://github.com/1537678520",
     gitee: "",
     google: "",
-    email: "",
+    email: "lorelai_7678@foxmail.com",
     qq: "",
     wechat: "",
   },
