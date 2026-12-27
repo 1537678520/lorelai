@@ -144,6 +144,8 @@ export default function MomentsPage() {
   const [authNickname, setAuthNickname] = useState("");
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState("");
+  const [avatarUploading, setAvatarUploading] = useState(false);
+  const avatarInputRef = useRef<HTMLInputElement>(null);
 
   async function handleCommunityAuth() {
     if (!authUsername.trim() || !authPassword) { setAuthError("请输入用户名和密码"); return; }
@@ -227,6 +229,24 @@ export default function MomentsPage() {
   }
 
   async function handleLogin() { sessionStorage.setItem("github_redirect", window.location.pathname); try { const res = await fetch("/api/auth/github/login", { redirect: "manual" }); if (res.status === 503) { const data = await res.json().catch(() => ({})); alert(data.detail || "GitHub 登录暂未配置，请使用站内账号注册或登录"); return; } } catch {} window.location.href = "/api/auth/github/login"; }
+  async function handleAvatarUpload(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || !user) return;
+    if (!file.type.startsWith("image/")) { alert("请选择图片文件"); return; }
+    setAvatarUploading(true);
+    try {
+      const form = new FormData(); form.append("file", file);
+      const token = localStorage.getItem("github_token") || "";
+      const res = await fetch("/api/auth/community/avatar", { method: "POST", body: form, headers: { Authorization: `Bearer ${token}` } });
+      if (!res.ok) throw new Error("头像上传失败");
+      const updated = await res.json();
+      localStorage.setItem("github_user", JSON.stringify(updated.data));
+      setUser(updated.data as GitHubUser);
+      alert("头像已更新");
+    } catch (e: unknown) { alert(e instanceof Error ? e.message : "头像更新失败"); }
+    finally { setAvatarUploading(false); }
+  }
   function handleLogout() { localStorage.removeItem("github_token"); localStorage.removeItem("github_user"); setUser(null); }
   function cancelReply() { setReplyTo(null); setCommentInput(""); }
 
@@ -418,6 +438,11 @@ export default function MomentsPage() {
                               <div className="flex items-center gap-2 mb-3 px-2 py-1.5 rounded-xl bg-white/40 dark:bg-slate-700/30">
                                 <Image src={user.avatar} alt={user.login} width={24} height={24} className="rounded-full md:w-7 md:h-7" />
                                 <span className="text-xs font-medium text-slate-700 dark:text-slate-300 flex-1">{user.login}</span>
+                                <input ref={avatarInputRef} type="file" accept="image/*" className="hidden" onChange={handleAvatarUpload} />
+                                <button type="button" onClick={() => avatarInputRef.current?.click()} disabled={avatarUploading}
+                                  className="text-[10px] text-sky-600 hover:text-sky-500 disabled:opacity-50">
+                                  {avatarUploading ? "上传中..." : "修改头像"}
+                                </button>
                                 <button type="button" onClick={handleLogout}
                                   className="flex items-center gap-1 text-[10px] text-slate-400 hover:text-red-500 transition-colors">
                                   <LogOut className="w-3 h-3" />退出
