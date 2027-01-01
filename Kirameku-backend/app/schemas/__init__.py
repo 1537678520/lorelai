@@ -16,6 +16,7 @@ from app.schemas.album import AlbumCreate, AlbumUpdate, AlbumOut, PhotoCreate, P
 from app.schemas.project import ProjectCreate, ProjectUpdate, ProjectOut
 from app.schemas.friend_link import FriendLinkCreate, FriendLinkUpdate, FriendLinkOut
 from app.schemas.site_config import SiteConfigUpdate, SiteConfigOut
+from app.schemas.music import MusicSongCreate, MusicSongUpdate, MusicSongOut, MusicSongPublic
 from app.schemas.bookmark import (
     BookmarkCategoryCreate, BookmarkCategoryUpdate, BookmarkCategoryOut,
     BookmarkSiteCreate, BookmarkSiteUpdate, BookmarkSiteOut, BookmarkFull,
@@ -37,4 +38,5 @@ __all__ = [
     "SiteConfigUpdate", "SiteConfigOut",
     "BookmarkCategoryCreate", "BookmarkCategoryUpdate", "BookmarkCategoryOut",
     "BookmarkSiteCreate", "BookmarkSiteUpdate", "BookmarkSiteOut", "BookmarkFull",
+    "MusicSongCreate", "MusicSongUpdate", "MusicSongOut", "MusicSongPublic",
 ]
