@@ -152,6 +152,7 @@ ADMIN_CSP = (
     # 禁止内联事件处理器（onerror= 等），需配合 script-src 的 nonce，但已够挡住绝大多数
     "script-src-attr 'none'; "
     "connect-src 'self'; "
+    "media-src 'self' https: blob:; "
     "frame-ancestors 'self'; "
     "base-uri 'self'; "
     "form-action 'self'; "
