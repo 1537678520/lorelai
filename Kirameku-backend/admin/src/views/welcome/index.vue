@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, markRaw } from "vue";
+import { ref, markRaw, onMounted } from "vue";
 import ReCol from "@/components/ReCol";
 import { useDark, randomGradient } from "./utils";
 import WelcomeTable from "./components/table/index.vue";
@@ -20,17 +20,24 @@ defineOptions({
   name: "Welcome"
 });
 
-// 用真实统计覆盖首页模板里的假数据
-getDashboardStats()
-  .then(res => {
+// 用真实统计覆盖首页模板里的假数据（必须等数据回来后触发响应式更新）
+const loadDashboardStats = async () => {
+  try {
+    const res = await getDashboardStats();
     const stats = (res as any)?.data ?? res;
     fetchDashboardData(stats);
-    if (stats?.counts) {
-      // 卡片数字已在 fetchDashboardData 里覆盖
-      console.debug("dashboard stats", stats.counts);
-    }
-  })
-  .catch(() => {});
+    // 强制触发 reactive 更新，避免页面首次渲染时仍显示 0
+    chartData.splice(0, chartData.length, ...chartData.map(item => ({ ...item })));
+    barChartData.splice(0, barChartData.length, ...barChartData.map(item => ({ ...item })));
+    progressData.splice(0, progressData.length, ...progressData.map(item => ({ ...item })));
+  } catch (e) {
+    console.warn("加载首页统计失败", e);
+  }
+};
+onMounted(() => {
+  // 等待布局和图表组件完成挂载后再加载，避免请求早于页面渲染
+  setTimeout(loadDashboardStats, 100);
+});
 
 
 const { isDark } = useDark();
