@@ -18,6 +18,7 @@
 - 项目页：GitHub 仓库卡片 + APK 展示（不提供直链，点击跳 GitHub），`Kirameku/app/projects/`
 - 后台：图片默认本地存储（`USE_LOCAL_STORAGE=true`，存 `Kirameku-backend/uploads/`），首页统计数据改为真实数据，账户管理接入后端（`me` 接口）
 - 在线音乐、导航栏、缺省图片等调整
+- 歌曲管理：后台支持本地音频上传、网易云公开歌单链接/ID导入、试听、修改、删除；前台默认《命に嫌われている》在第一首，后台歌曲追加在后，支持顺序/随机/单曲循环
 
 ## 目录结构
 
@@ -87,7 +88,7 @@ cd ../Kirameku-backend && systemctl restart kira-api
 
 - 新增/修改文章、说说、项目：优先用后台 `/admin/`
 - 换背景图：替换 `Kirameku/public/images/bg-lorelai.webp`，改 `siteConfig.ts` → `bgImages` 后重新构建
-- 换歌：改 `siteConfig.ts` 的 `cloudMusicIds` / `cloudMusicPlaylistId` 并重新构建，或后台「站点配置」修改
+- 换歌：后台「歌曲管理」上传、手动新增或导入网易云公开歌单链接/ID；默认曲《命に嫌われている》固定在第一首
 - 安全：`.env` 不要提交；`SECRET_KEY`、数据库密码、GitHub OAuth 密钥只放在服务器环境
 
 ## License
